@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Finance Tools</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+  <script src="https://unpkg.com/htmx.org@1.9.12/dist/ext/json-enc.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'DM Mono', monospace; background: #080808; }
+    .syne { font-family: 'Syne', sans-serif; }
+
+    /* Grid bg */
+    body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: 0;
+      background-image:
+        linear-gradient(rgba(163,230,53,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(163,230,53,0.04) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+    }
+
+    .page { position: relative; z-index: 1; }
+
+    /* Card hover */
+    .tool-card {
+      transition: all 0.25s ease;
+      cursor: pointer;
+    }
+    .tool-card:hover {
+      transform: translateY(-4px);
+      border-color: #a3e635 !important;
+      box-shadow: 0 0 30px rgba(163,230,53,0.12);
+    }
+    .tool-card.selected {
+      border-color: #a3e635 !important;
+      box-shadow: 0 0 30px rgba(163,230,53,0.2);
+    }
+
+    /* Loading overlay */
+    #loading-overlay {
+      display: none;
+      position: fixed; inset: 0; z-index: 50;
+      background: rgba(8,8,8,0.92);
+      backdrop-filter: blur(8px);
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+    }
+    #loading-overlay.active { display: flex; }
+
+    .spinner-ring {
+      width: 64px; height: 64px;
+      border: 3px solid rgba(163,230,53,0.15);
+      border-top-color: #a3e635;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .pulse-dot {
+      width: 8px; height: 8px;
+      background: #a3e635;
+      border-radius: 50%;
+      animation: pulse-anim 1.5s ease-in-out infinite;
+    }
+    .pulse-dot:nth-child(2) { animation-delay: 0.2s; }
+    .pulse-dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes pulse-anim { 0%,80%,100% { opacity: 0.2; transform: scale(0.8); } 40% { opacity: 1; transform: scale(1.2); } }
+
+    /* HTMX */
+    .htmx-indicator { display: none; }
+    .htmx-request .htmx-indicator { display: flex; }
+    .htmx-request .btn-label { display: none; }
+
+    /* Result animations */
+    @keyframes fadeUp { from { opacity:0; transform: translateY(16px); } to { opacity:1; transform: translateY(0); } }
+    .animate-fadeup { animation: fadeUp 0.4s ease both; }
+
+    /* Options table */
+    .opt-row:hover { background: rgba(163,230,53,0.04); }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+  </style>
+</head>
+<body class="text-zinc-100 min-h-screen">
+
+  <!-- Loading overlay -->
+  <div id="loading-overlay">
+    <div class="spinner-ring"></div>
+    <div class="flex gap-2">
+      <div class="pulse-dot"></div>
+      <div class="pulse-dot"></div>
+      <div class="pulse-dot"></div>
+    </div>
+    <div class="text-center">
+      <p id="loading-title" class="syne text-xl font-bold text-zinc-100">Analizando...</p>
+      <p id="loading-sub" class="text-zinc-500 text-sm mt-1">Consultando mercados en tiempo real</p>
+    </div>
+  </div>
+
+  <div class="page max-w-3xl mx-auto px-4 py-14">
+
+    <!-- Header -->
+    <div class="mb-12 text-center">
+      <div class="inline-flex items-center gap-2 text-xs tracking-widest uppercase text-lime-400 border border-lime-400/20 bg-lime-400/8 px-4 py-1.5 rounded-sm mb-6">
+        <span class="w-1.5 h-1.5 bg-lime-400 rounded-full animate-pulse"></span>
+        Impulsado por IA · Datos en Tiempo Real
+      </div>
+      <h1 class="syne text-6xl font-extrabold tracking-tight leading-none">
+        AI Finance<br><span class="text-lime-400">Tools</span>
+      </h1>
+      <p class="text-zinc-500 text-sm mt-4">Análisis profesional de mercados con inteligencia artificial</p>
+    </div>
+
+    <!-- ── HOME: Tool selector cards ── -->
+    <div id="home-view">
+      <p class="text-xs uppercase tracking-widest text-zinc-600 mb-4">Selecciona una herramienta</p>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+
+        <!-- Card: Señal de Bolsa -->
+        <div class="tool-card bg-zinc-900/80 border border-zinc-800 rounded-xl p-6" onclick="openTool('stock')">
+          <div class="text-3xl mb-4">📈</div>
+          <h2 class="syne text-lg font-bold mb-2">Señal de Bolsa</h2>
+          <p class="text-zinc-500 text-xs leading-relaxed">Señales Buy/Sell/Hold con análisis de opciones, IV, open interest y niveles técnicos.</p>
+          <div class="mt-5 flex items-center gap-2 text-lime-400 text-xs font-medium">
+            <span>Analizar acción</span>
+            <span>→</span>
+          </div>
+        </div>
+
+        <!-- Card: Extractor de Recibos Texto -->
+        <div class="tool-card bg-zinc-900/80 border border-zinc-800 rounded-xl p-6" onclick="openTool('receipt-text')">
+          <div class="text-3xl mb-4">📝</div>
+          <h2 class="syne text-lg font-bold mb-2">Recibo por Texto</h2>
+          <p class="text-zinc-500 text-xs leading-relaxed">Pega el texto de cualquier recibo y obtén JSON estructurado listo para tu app de finanzas.</p>
+          <div class="mt-5 flex items-center gap-2 text-lime-400 text-xs font-medium">
+            <span>Extraer datos</span>
+            <span>→</span>
+          </div>
+        </div>
+
+        <!-- Card: Extractor de Recibos Imagen -->
+        <div class="tool-card bg-zinc-900/80 border border-zinc-800 rounded-xl p-6" onclick="openTool('receipt-image')">
+          <div class="text-3xl mb-4">📷</div>
+          <h2 class="syne text-lg font-bold mb-2">Recibo por Imagen</h2>
+          <p class="text-zinc-500 text-xs leading-relaxed">Sube una foto de tu recibo y extrae todos los datos con visión por IA local (Ollama).</p>
+          <div class="mt-5 flex items-center gap-2 text-lime-400 text-xs font-medium">
+            <span>Subir imagen</span>
+            <span>→</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ── TOOL VIEWS ── -->
+    <div id="tool-view" class="hidden">
+
+      <!-- Back button -->
+      <button onclick="goHome()" class="flex items-center gap-2 text-zinc-500 hover:text-zinc-200 text-xs uppercase tracking-widest mb-8 transition-colors">
+        ← Volver
+      </button>
+
+      <!-- Stock panel -->
+      <div id="panel-stock" class="hidden">
+        <div class="mb-6">
+          <h2 class="syne text-3xl font-bold">Señal de <span class="text-lime-400">Bolsa</span></h2>
+          <p class="text-zinc-500 text-sm mt-1">Análisis institucional con opciones y niveles técnicos</p>
+        </div>
+        <form hx-post="/analyze/stock"
+              hx-target="#result"
+              hx-swap="innerHTML"
+              hx-indicator="#spinner-stock"
+              hx-ext="json-enc"
+              onsubmit="showLoading('Analizando ' + document.getElementById('ticker-input').value.toUpperCase(), 'Consultando precio, opciones y niveles técnicos...')">
+
+          <div class="bg-zinc-900 border border-zinc-800 rounded-xl focus-within:border-lime-400 transition-colors">
+            <label class="block text-xs uppercase tracking-widest text-zinc-600 px-5 pt-4">Símbolo del Ticker</label>
+            <input id="ticker-input" name="ticker" type="text"
+              class="syne w-full bg-transparent outline-none text-4xl font-bold px-5 pb-5 pt-1 placeholder-zinc-800 uppercase tracking-widest"
+              placeholder="AAPL"
+              oninput="this.value = this.value.toUpperCase()">
+          </div>
+          <p class="text-zinc-700 text-xs mt-2 mb-4">Ej: AAPL · TSLA · MSFT · GOOGL · NVDA · SPY · QQQ</p>
+
+          <button type="submit"
+            class="w-full bg-lime-400 hover:bg-lime-300 active:scale-[0.99] text-black font-bold uppercase tracking-widest text-sm py-4 rounded-xl transition-all flex items-center justify-center gap-3">
+            <span class="btn-label">Analizar Ahora</span>
+            <span id="spinner-stock" class="htmx-indicator items-center gap-2">
+              <svg class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
+              </svg>
+              Analizando...
+            </span>
+          </button>
+        </form>
+      </div>
+
+      <!-- Receipt Text panel -->
+      <div id="panel-receipt-text" class="hidden">
+        <div class="mb-6">
+          <h2 class="syne text-3xl font-bold">Recibo por <span class="text-lime-400">Texto</span></h2>
+          <p class="text-zinc-500 text-sm mt-1">Pega el texto del recibo y obtén JSON estructurado</p>
+        </div>
+        <form hx-post="/extract/text"
+              hx-target="#result"
+              hx-swap="innerHTML"
+              hx-indicator="#spinner-text"
+              hx-ext="json-enc"
+              onsubmit="showLoading('Extrayendo datos...', 'Procesando recibo con IA')">
+
+          <div class="bg-zinc-900 border border-zinc-800 rounded-xl focus-within:border-lime-400 transition-colors">
+            <label class="block text-xs uppercase tracking-widest text-zinc-600 px-5 pt-4">Texto del Recibo</label>
+            <textarea name="text" rows="8"
+              class="w-full bg-transparent outline-none text-sm px-5 pb-5 pt-2 resize-y placeholder-zinc-800 leading-relaxed"
+              placeholder="Walmart Supercenter&#10;456 Oak Ave, Dallas TX&#10;Fecha: 2024-03-11&#10;&#10;Leche x2    $3.98&#10;Pan         $2.50&#10;Pollo       $8.75&#10;&#10;Subtotal:   $15.23&#10;Impuesto:    $1.22&#10;Total:      $16.45&#10;Visa"></textarea>
+          </div>
+
+          <button type="submit"
+            class="mt-3 w-full bg-lime-400 hover:bg-lime-300 active:scale-[0.99] text-black font-bold uppercase tracking-widest text-sm py-4 rounded-xl transition-all flex items-center justify-center gap-3">
+            <span class="btn-label">Extraer Datos</span>
+            <span id="spinner-text" class="htmx-indicator items-center gap-2">
+              <svg class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
+              </svg>
+              Extrayendo...
+            </span>
+          </button>
+        </form>
+      </div>
+
+      <!-- Receipt Image panel -->
+      <div id="panel-receipt-image" class="hidden">
+        <div class="mb-6">
+          <h2 class="syne text-3xl font-bold">Recibo por <span class="text-lime-400">Imagen</span></h2>
+          <p class="text-zinc-500 text-sm mt-1">Sube una foto y extrae todos los datos</p>
+        </div>
+
+        <div id="dropzone" onclick="document.getElementById('file-input').click()"
+          class="border-2 border-dashed border-zinc-800 rounded-xl bg-zinc-900/60 min-h-52 flex flex-col items-center justify-center gap-3 cursor-pointer hover:border-lime-400 hover:bg-zinc-900 transition-all">
+          <input type="file" id="file-input" accept="image/*" class="hidden" onchange="previewImage(event)">
+          <div id="drop-placeholder" class="text-center px-4">
+            <div class="text-5xl mb-3 opacity-40">🧾</div>
+            <p class="text-zinc-400 text-sm">Haz clic para subir imagen</p>
+            <p class="text-zinc-700 text-xs mt-1">JPG, PNG, WEBP</p>
+          </div>
+          <img id="preview-img" class="hidden max-h-52 rounded-lg object-contain">
+        </div>
+
+        <button id="img-btn" onclick="submitImage()"
+          class="mt-3 w-full bg-lime-400 hover:bg-lime-300 active:scale-[0.99] text-black font-bold uppercase tracking-widest text-sm py-4 rounded-xl transition-all flex items-center justify-center gap-3">
+          <span id="img-btn-label">Extraer desde Imagen</span>
+          <span id="img-spinner" class="hidden items-center gap-2">
+            <svg class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
+            </svg>
+            Procesando...
+          </span>
+        </button>
+        <p class="text-zinc-700 text-xs mt-2 text-center">Ollama local — sin límites de API</p>
+      </div>
+
+      <!-- Result -->
+      <div id="result" class="mt-10"></div>
+
+    </div><!-- /tool-view -->
+
+  </div><!-- /page -->
+
+  <script>
+    // ── Navigation ────────────────────────────────────────────────────────────
+    function openTool(tool) {
+      document.getElementById('home-view').classList.add('hidden');
+      document.getElementById('tool-view').classList.remove('hidden');
+      ['stock', 'receipt-text', 'receipt-image'].forEach(function(t) {
+        document.getElementById('panel-' + t).classList.toggle('hidden', t !== tool);
+      });
+      document.getElementById('result').innerHTML = '';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function goHome() {
+      document.getElementById('tool-view').classList.add('hidden');
+      document.getElementById('home-view').classList.remove('hidden');
+      document.getElementById('result').innerHTML = '';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // ── Loading overlay ───────────────────────────────────────────────────────
+    function showLoading(title, sub) {
+      document.getElementById('loading-title').textContent = title || 'Procesando...';
+      document.getElementById('loading-sub').textContent   = sub   || 'Por favor espera...';
+      document.getElementById('loading-overlay').classList.add('active');
+    }
+
+    function hideLoading() {
+      document.getElementById('loading-overlay').classList.remove('active');
+    }
+
+    document.addEventListener('htmx:afterSwap',    hideLoading);
+    document.addEventListener('htmx:responseError', hideLoading);
+    document.addEventListener('htmx:sendError',     hideLoading);
+
+    // ── Image ─────────────────────────────────────────────────────────────────
+    function previewImage(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      document.getElementById('preview-img').src = URL.createObjectURL(file);
+      document.getElementById('preview-img').classList.remove('hidden');
+      document.getElementById('drop-placeholder').classList.add('hidden');
+    }
+
+    async function submitImage() {
+      const file = document.getElementById('file-input').files[0];
+      if (!file) { alert('Por favor selecciona una imagen'); return; }
+
+      showLoading('Procesando imagen...', 'Ollama está leyendo el recibo');
+      document.getElementById('img-btn-label').classList.add('hidden');
+      document.getElementById('img-spinner').classList.remove('hidden');
+      document.getElementById('img-spinner').classList.add('flex');
+      document.getElementById('img-btn').disabled = true;
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      try {
+        const resp = await fetch('/extract/image', { method: 'POST', body: formData });
+        const data = await resp.json();
+        document.getElementById('result').innerHTML = resp.ok ? renderReceipt(data) : renderError(data.detail || 'Error desconocido');
+      } catch (e) {
+        document.getElementById('result').innerHTML = renderError(e.message);
+      } finally {
+        hideLoading();
+        document.getElementById('img-btn-label').classList.remove('hidden');
+        document.getElementById('img-spinner').classList.add('hidden');
+        document.getElementById('img-spinner').classList.remove('flex');
+        document.getElementById('img-btn').disabled = false;
+      }
+    }
+
+    // ── HTMX intercept ────────────────────────────────────────────────────────
+    document.addEventListener('htmx:beforeSwap', function(e) {
+      try {
+        const data = JSON.parse(e.detail.serverResponse);
+        e.detail.shouldSwap = true;
+        if (data.signal)          e.detail.serverResponse = renderStock(data);
+        else if (data.store_name) e.detail.serverResponse = renderReceipt(data);
+        else if (data.detail)     e.detail.serverResponse = renderError(data.detail);
+      } catch(_) {
+        e.detail.shouldSwap = true;
+        e.detail.serverResponse = renderError('Error del servidor — revisa la terminal.');
+      }
+    });
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+    function renderError(msg) {
+      return '<div class="flex items-start gap-3 p-5 border border-red-500/20 rounded-xl bg-red-500/5 text-red-400 text-sm animate-fadeup"><span>⚠️</span><span>' + msg + '</span></div>';
+    }
+
+    function attachCopy(btnId, data) {
+      setTimeout(function() {
+        var btn = document.getElementById(btnId);
+        if (btn) btn.addEventListener('click', function() {
+          navigator.clipboard.writeText(JSON.stringify(data, null, 2))
+            .then(function() { alert('JSON copiado al portapapeles ✓'); });
+        });
+      }, 60);
+    }
+
+    function pct(val, green_if_positive) {
+      if (val == null) return '<span class="text-zinc-600">—</span>';
+      var color = val >= 0 ? (green_if_positive ? 'text-green-400' : 'text-red-400') : (green_if_positive ? 'text-red-400' : 'text-green-400');
+      return '<span class="' + color + ' font-medium">' + (val >= 0 ? '+' : '') + val + '%</span>';
+    }
+
+    function fmtNum(n, prefix) {
+      if (n == null) return '—';
+      prefix = prefix || '';
+      if (n >= 1e12) return prefix + (n / 1e12).toFixed(2) + 'T';
+      if (n >= 1e9)  return prefix + (n / 1e9).toFixed(2)  + 'B';
+      if (n >= 1e6)  return prefix + (n / 1e6).toFixed(2)  + 'M';
+      return prefix + Number(n).toLocaleString();
+    }
+
+    // ── Render: Stock ─────────────────────────────────────────────────────────
+    function renderStock(d) {
+      const signalCfg = {
+        COMPRAR: { border: 'border-green-500/30 bg-green-500/8',  text: 'text-green-400', emoji: '📈' },
+        VENDER:  { border: 'border-red-500/30 bg-red-500/8',      text: 'text-red-400',   emoji: '📉' },
+        MANTENER:{ border: 'border-yellow-500/30 bg-yellow-500/8',text: 'text-yellow-400',emoji: '⏸️' },
+      };
+      const sc = signalCfg[d.signal] || signalCfg['MANTENER'];
+
+      const riskCfg = { BAJO: 'text-green-400', MEDIO: 'text-yellow-400', ALTO: 'text-red-400' };
+      const sentCfg = { ALCISTA: 'text-green-400', BAJISTA: 'text-red-400', NEUTRO: 'text-yellow-400' };
+      const ivCfg   = { ALTA: 'text-red-400', NORMAL: 'text-yellow-400', BAJA: 'text-green-400' };
+
+      const o = d.options_analysis || {};
+      const t = d.technical_levels || {};
+      const f = d.fundamentals     || {};
+      const p = d.price_action     || {};
+      const ma = t.moving_averages || {};
+
+      // Confidence bar
+      const confColor = d.confidence >= 70 ? '#4ade80' : d.confidence >= 50 ? '#facc15' : '#f87171';
+
+      // Options tables
+      function optTable(rows, type) {
+        if (!rows || !rows.length) return '<p class="text-zinc-700 text-xs px-4 py-3">Sin datos</p>';
+        var isCall = type === 'CALL';
+        var html = '<div class="grid grid-cols-3 px-4 py-2 border-b border-zinc-800 text-xs text-zinc-600 uppercase tracking-wider">'
+          + '<span>Strike</span><span class="text-center">OI</span><span class="text-right">IV %</span></div>';
+        rows.forEach(function(r) {
+          var ivColor = (r.iv_pct || 0) > 60 ? 'text-red-400' : (r.iv_pct || 0) > 35 ? 'text-yellow-400' : 'text-green-400';
+          html += '<div class="opt-row grid grid-cols-3 px-4 py-2.5 border-b border-zinc-900 text-sm last:border-0">'
+            + '<span class="' + (isCall ? 'text-green-400' : 'text-red-400') + ' font-medium">$' + r.strike + '</span>'
+            + '<span class="text-center text-zinc-300">' + fmtNum(r.open_interest) + '</span>'
+            + '<span class="text-right ' + ivColor + '">' + (r.iv_pct != null ? r.iv_pct + '%' : '—') + '</span>'
+            + '</div>';
+        });
+        return html;
+      }
+
+      var html = '<div class="space-y-5 animate-fadeup">';
+
+      // ── Header
+      html += '<div class="flex items-start justify-between gap-4 flex-wrap">';
+      html += '<div><p class="text-zinc-500 text-xs uppercase tracking-widest">' + (d.sector || '') + '</p>'
+        + '<h2 class="syne text-4xl font-extrabold mt-0.5">' + d.ticker + '</h2>'
+        + '<p class="text-zinc-400 text-sm">' + d.company_name + '</p></div>';
+      html += '<div class="text-right"><p class="syne text-4xl font-extrabold text-lime-400">$' + Number(d.current_price).toFixed(2) + '</p>'
+        + '<p class="text-xs text-zinc-500 mt-1">Precio actual</p></div>';
+      html += '</div>';
+
+      // ── Signal card
+      html += '<div class="border ' + sc.border + ' rounded-xl p-5">';
+      html += '<div class="flex items-center justify-between flex-wrap gap-4">';
+      html += '<div><p class="text-xs uppercase tracking-widest text-zinc-500 mb-1">Señal</p>'
+        + '<p class="syne text-5xl font-extrabold ' + sc.text + '">' + sc.emoji + ' ' + d.signal + '</p></div>';
+      html += '<div class="text-right">';
+      html += '<p class="text-xs uppercase tracking-widest text-zinc-500 mb-1">Confianza</p>';
+      html += '<p class="syne text-5xl font-extrabold text-zinc-100">' + d.confidence + '%</p>';
+      html += '<div class="mt-2 h-1.5 w-32 bg-zinc-800 rounded-full ml-auto"><div style="width:' + d.confidence + '%;background:' + confColor + '" class="h-full rounded-full transition-all"></div></div>';
+      html += '</div></div>';
+      html += '<p class="text-xs text-zinc-400 mt-4 leading-relaxed border-t border-zinc-800/50 pt-4">' + d.reasoning + '</p>';
+      if (d.options_strategy) {
+        html += '<div class="mt-3 inline-flex items-center gap-2 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2">'
+          + '<span class="text-lime-400 text-xs">💡 Estrategia:</span>'
+          + '<span class="text-zinc-300 text-xs">' + d.options_strategy + '</span></div>';
+      }
+      html += '</div>';
+
+      // ── Price Action
+      html += '<div class="bg-zinc-900/60 border border-zinc-800 rounded-xl p-5">';
+      html += '<p class="syne text-xs font-bold uppercase tracking-widest text-zinc-500 mb-4">Acción del Precio</p>';
+      html += '<div class="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">';
+      html += '<div><p class="text-xs text-zinc-600 mb-1">Cambio 7D</p>' + pct(p.change_7d_pct, true) + '</div>';
+      html += '<div><p class="text-xs text-zinc-600 mb-1">Cambio 30D</p>' + pct(p.change_30d_pct, true) + '</div>';
+      if (p.beta != null) html += '<div><p class="text-xs text-zinc-600 mb-1">Beta</p><span class="text-zinc-300">' + p.beta + '</span></div>';
+      if (p.avg_volume_30d) html += '<div><p class="text-xs text-zinc-600 mb-1">Vol. Prom. 30D</p><span class="text-zinc-300">' + fmtNum(p.avg_volume_30d) + '</span></div>';
+      if (p.vs_52w_high_pct != null) html += '<div><p class="text-xs text-zinc-600 mb-1">Desde máx. 52S</p>' + pct(p.vs_52w_high_pct, true) + '</div>';
+      if (p.vs_52w_low_pct  != null) html += '<div><p class="text-xs text-zinc-600 mb-1">Desde mín. 52S</p>' + pct(p.vs_52w_low_pct,  true) + '</div>';
+      html += '</div></div>';
+
+      // ── Options Analysis
+      html += '<div class="bg-zinc-900/60 border border-zinc-800 rounded-xl overflow-hidden">';
+      html += '<div class="px-5 pt-5 pb-4 border-b border-zinc-800">';
+      html += '<p class="syne text-xs font-bold uppercase tracking-widest text-zinc-500 mb-4">Análisis de Opciones</p>';
+      html += '<div class="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">';
+      if (o.nearest_expiration) html += '<div><p class="text-xs text-zinc-600 mb-1">Vencimiento</p><span class="text-zinc-300">' + o.nearest_expiration + '</span></div>';
+      if (o.iv_atm_calls_pct != null) html += '<div><p class="text-xs text-zinc-600 mb-1">IV Calls ATM</p><span class="text-zinc-300 font-medium">' + o.iv_atm_calls_pct + '%</span></div>';
+      if (o.iv_atm_puts_pct  != null) html += '<div><p class="text-xs text-zinc-600 mb-1">IV Puts ATM</p><span class="text-zinc-300 font-medium">' + o.iv_atm_puts_pct + '%</span></div>';
+      if (o.historical_volatility_pct != null) html += '<div><p class="text-xs text-zinc-600 mb-1">Vol. Histórica</p><span class="text-zinc-300">' + o.historical_volatility_pct + '%</span></div>';
+      if (o.iv_vs_hv) html += '<div><p class="text-xs text-zinc-600 mb-1">IV vs HV</p><span class="' + (ivCfg[o.iv_vs_hv] || 'text-zinc-300') + ' font-medium">' + o.iv_vs_hv + '</span></div>';
+      if (o.put_call_ratio != null) html += '<div><p class="text-xs text-zinc-600 mb-1">Put/Call Ratio</p><span class="' + (o.put_call_ratio > 1 ? 'text-red-400' : 'text-green-400') + ' font-medium">' + o.put_call_ratio + '</span></div>';
+      if (o.market_sentiment) html += '<div><p class="text-xs text-zinc-600 mb-1">Sentimiento</p><span class="' + (sentCfg[o.market_sentiment] || 'text-zinc-300') + ' font-medium">' + o.market_sentiment + '</span></div>';
+      html += '</div>';
+      // OI bar
+      if (o.total_call_oi && o.total_put_oi) {
+        var total = o.total_call_oi + o.total_put_oi;
+        var callPct = Math.round((o.total_call_oi / total) * 100);
+        html += '<div class="mt-4">';
+        html += '<div class="flex justify-between text-xs text-zinc-600 mb-1.5"><span>Calls OI: ' + fmtNum(o.total_call_oi) + '</span><span>Puts OI: ' + fmtNum(o.total_put_oi) + '</span></div>';
+        html += '<div class="h-2 rounded-full bg-zinc-800 overflow-hidden flex">';
+        html += '<div style="width:' + callPct + '%" class="bg-green-500/60 rounded-l-full"></div>';
+        html += '<div style="width:' + (100 - callPct) + '%" class="bg-red-500/60 rounded-r-full"></div>';
+        html += '</div></div>';
+      }
+      html += '</div>';
+
+      // Options tables
+      html += '<div class="grid grid-cols-2 divide-x divide-zinc-800">';
+      html += '<div><p class="text-xs uppercase tracking-widest text-green-400/70 px-4 py-3 border-b border-zinc-800">Top Calls</p>' + optTable(o.top_calls, 'CALL') + '</div>';
+      html += '<div><p class="text-xs uppercase tracking-widest text-red-400/70 px-4 py-3 border-b border-zinc-800">Top Puts</p>' + optTable(o.top_puts, 'PUT') + '</div>';
+      html += '</div></div>';
+
+      // ── Technical Levels
+      html += '<div class="bg-zinc-900/60 border border-zinc-800 rounded-xl p-5">';
+      html += '<p class="syne text-xs font-bold uppercase tracking-widest text-zinc-500 mb-4">Niveles Técnicos</p>';
+
+      // MAs
+      if (ma.MA20 || ma.MA50 || ma.MA200) {
+        html += '<div class="grid grid-cols-3 gap-3 mb-4">';
+        var price = d.current_price;
+        function maRow(label, val) {
+          if (!val) return '';
+          var above = price > val;
+          return '<div class="bg-zinc-900 border border-zinc-800 rounded-lg p-3 text-center">'
+            + '<p class="text-xs text-zinc-600 mb-1">' + label + '</p>'
+            + '<p class="text-zinc-200 font-medium text-sm">$' + val + '</p>'
+            + '<p class="text-xs mt-1 ' + (above ? 'text-green-400' : 'text-red-400') + '">' + (above ? '▲ Por encima' : '▼ Por debajo') + '</p>'
+            + '</div>';
+        }
+        html += maRow('MA 20', ma.MA20) + maRow('MA 50', ma.MA50) + maRow('MA 200', ma.MA200);
+        html += '</div>';
+      }
+
+      // Resistances & Supports
+      html += '<div class="grid grid-cols-2 gap-4">';
+      function levelList(levels, label, color, icon) {
+        if (!levels || !levels.length) return '<div></div>';
+        var h = '<div><p class="text-xs uppercase tracking-widest ' + color + '/70 mb-2">' + icon + ' ' + label + '</p><div class="space-y-1.5">';
+        levels.forEach(function(lvl) {
+          var diff = ((lvl - d.current_price) / d.current_price * 100).toFixed(1);
+          h += '<div class="flex justify-between items-center bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2">'
+            + '<span class="' + color + ' font-medium text-sm">$' + lvl + '</span>'
+            + '<span class="text-zinc-600 text-xs">' + (diff > 0 ? '+' : '') + diff + '%</span></div>';
+        });
+        h += '</div></div>';
+        return h;
+      }
+      html += levelList(t.resistances, 'Resistencias', 'text-red-400',   '🔴');
+      html += levelList(t.supports,    'Soportes',     'text-green-400', '🟢');
+      html += '</div>';
+
+      // 52W range
+      if (t.week_52_high && t.week_52_low) {
+        var rangePct = ((d.current_price - t.week_52_low) / (t.week_52_high - t.week_52_low) * 100).toFixed(0);
+        html += '<div class="mt-4"><div class="flex justify-between text-xs text-zinc-600 mb-1.5"><span>Mín 52S: $' + t.week_52_low + '</span><span>Máx 52S: $' + t.week_52_high + '</span></div>';
+        html += '<div class="h-2 bg-zinc-800 rounded-full relative"><div style="width:' + rangePct + '%" class="h-full bg-lime-400/60 rounded-full"></div>'
+          + '<div style="left:' + rangePct + '%;transform:translateX(-50%)" class="absolute top-1/2 -translate-y-1/2 w-3 h-3 bg-lime-400 rounded-full border-2 border-zinc-900"></div></div>';
+        html += '<p class="text-xs text-zinc-600 mt-1 text-center">Posición en rango 52 semanas: ' + rangePct + '%</p></div>';
+      }
+      html += '</div>';
+
+      // ── Fundamentals
+      html += '<div class="bg-zinc-900/60 border border-zinc-800 rounded-xl p-5">';
+      html += '<p class="syne text-xs font-bold uppercase tracking-widest text-zinc-500 mb-4">Fundamentales</p>';
+      html += '<div class="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">';
+      if (f.pe_ratio)       html += '<div><p class="text-xs text-zinc-600 mb-1">P/E Ratio</p><span class="text-zinc-200">' + f.pe_ratio + '</span></div>';
+      if (f.forward_pe)     html += '<div><p class="text-xs text-zinc-600 mb-1">Forward P/E</p><span class="text-zinc-200">' + f.forward_pe + '</span></div>';
+      if (f.eps)            html += '<div><p class="text-xs text-zinc-600 mb-1">EPS</p><span class="text-zinc-200">$' + f.eps + '</span></div>';
+      if (f.market_cap)     html += '<div><p class="text-xs text-zinc-600 mb-1">Market Cap</p><span class="text-zinc-200">' + fmtNum(f.market_cap, '$') + '</span></div>';
+      if (f.analyst_target) {
+        html += '<div><p class="text-xs text-zinc-600 mb-1">Objetivo Analistas</p>'
+          + '<span class="text-zinc-200">$' + f.analyst_target + '</span>'
+          + (f.analyst_low && f.analyst_high ? '<p class="text-xs text-zinc-600">$' + f.analyst_low + ' — $' + f.analyst_high + '</p>' : '')
+          + '</div>';
+      }
+      var riskColor = { BAJO: 'text-green-400', MEDIO: 'text-yellow-400', ALTO: 'text-red-400' }[d.risk_level] || 'text-zinc-400';
+      html += '<div><p class="text-xs text-zinc-600 mb-1">Nivel de Riesgo</p><span class="' + riskColor + ' font-bold">' + d.risk_level + '</span></div>';
+      html += '</div></div>';
+
+      // Copy JSON
+      html += '<button id="copy-stock" class="w-full py-3 border border-zinc-800 rounded-xl text-xs uppercase tracking-widest text-zinc-600 hover:border-lime-400 hover:text-lime-400 transition-all">📋 Copiar JSON completo</button>';
+      html += '</div>';
+
+      attachCopy('copy-stock', d);
+      return html;
+    }
+
+    // ── Render: Receipt ───────────────────────────────────────────────────────
+    function renderReceipt(d) {
+      const sym = (d.currency && d.currency !== 'USD') ? '' : '$';
+      const catMap = { grocery:'Supermercado', restaurant:'Restaurante', pharmacy:'Farmacia', electronics:'Electrónica', clothing:'Ropa', fuel:'Combustible', other:'Otro' };
+
+      const items = (d.items || []).map(function(i) {
+        return '<div class="grid grid-cols-4 gap-2 px-5 py-3 border-b border-zinc-800/40 text-sm last:border-0 hover:bg-zinc-800/20">'
+          + '<span class="col-span-2 text-zinc-200">' + i.name + '</span>'
+          + '<span class="text-center text-zinc-500">×' + i.quantity + '</span>'
+          + '<span class="text-right text-zinc-100">' + sym + Number(i.total_price).toFixed(2) + '</span></div>';
+      }).join('');
+
+      const infoRows = [
+        d.store_address  ? '<div><p class="text-xs text-zinc-600 mb-1">Dirección</p><p>' + d.store_address  + '</p></div>' : '',
+        d.date           ? '<div><p class="text-xs text-zinc-600 mb-1">Fecha</p><p>'     + d.date           + '</p></div>' : '',
+        (d.time && d.time !== 'null') ? '<div><p class="text-xs text-zinc-600 mb-1">Hora</p><p>' + d.time + '</p></div>' : '',
+        d.payment_method ? '<div><p class="text-xs text-zinc-600 mb-1">Pago</p><p>'     + d.payment_method + '</p></div>' : '',
+        d.currency       ? '<div><p class="text-xs text-zinc-600 mb-1">Moneda</p><p>'   + d.currency       + '</p></div>' : '',
+      ].filter(Boolean).join('');
+
+      var html = '<div class="space-y-4 animate-fadeup">';
+      html += '<div class="flex items-start justify-between gap-4"><h2 class="syne text-2xl font-bold">' + d.store_name + '</h2>'
+        + '<span class="shrink-0 text-xs uppercase tracking-widest text-lime-400 border border-lime-400/30 bg-lime-400/10 px-3 py-1 rounded-full mt-1">' + (catMap[d.category] || d.category) + '</span></div>';
+      if (infoRows) html += '<div class="bg-zinc-900 border border-zinc-800 rounded-xl grid grid-cols-2 gap-4 p-5 text-sm">' + infoRows + '</div>';
+      html += '<div class="bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden"><div class="grid grid-cols-4 gap-2 px-5 py-3 border-b border-zinc-800 text-xs uppercase tracking-widest text-zinc-600"><span class="col-span-2">Producto</span><span class="text-center">Cant.</span><span class="text-right">Total</span></div>' + items + '</div>';
+      html += '<div class="bg-zinc-900 border border-zinc-800 rounded-xl p-5 space-y-2 text-sm">';
+      if (d.subtotal) html += '<div class="flex justify-between text-zinc-500"><span>Subtotal</span><span>' + sym + Number(d.subtotal).toFixed(2) + '</span></div>';
+      if (d.tax)      html += '<div class="flex justify-between text-zinc-500"><span>Impuesto</span><span>' + sym + Number(d.tax).toFixed(2) + '</span></div>';
+      if (d.discount) html += '<div class="flex justify-between text-zinc-500"><span>Descuento</span><span>-' + sym + Number(d.discount).toFixed(2) + '</span></div>';
+      html += '<div class="flex justify-between pt-3 border-t border-zinc-800 items-center"><span class="syne font-bold text-lg">Total</span>'
+        + '<div class="text-right"><span class="syne text-lime-400 font-bold text-2xl">' + sym + Number(d.total).toFixed(2) + '</span>'
+        + (d.currency && d.currency !== 'USD' ? '<span class="text-zinc-600 text-xs ml-1">' + d.currency + '</span>' : '') + '</div></div>';
+      if (d.total_usd && d.currency !== 'USD') html += '<div class="flex justify-between text-zinc-600 text-xs"><span>≈ USD</span><span>$' + Number(d.total_usd).toFixed(2) + '</span></div>';
+      html += '</div>';
+      html += '<button id="copy-receipt" class="w-full py-3 border border-zinc-800 rounded-xl text-xs uppercase tracking-widest text-zinc-600 hover:border-lime-400 hover:text-lime-400 transition-all">📋 Copiar JSON</button>';
+      html += '</div>';
+
+      attachCopy('copy-receipt', d);
+      return html;
+    }
+  </script>
+</body>
+</html>
